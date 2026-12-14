@@ -10,6 +10,7 @@ import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.provider.Settings;
 import android.net.Uri;
+import android.view.View;
 import android.widget.*;
 import java.util.*;
 import java.net.*;
@@ -17,26 +18,55 @@ import java.io.*;
 import org.json.*;
 
 public class MainActivity extends Activity {
+
     TextView output;
-    EditText keyBox;
+    EditText keyBox, promptBox;
     TextToSpeech tts;
     String pendingTorch = null;
-    static final int SPEECH = 10, MIC = 11, CAMERA = 12;
+    boolean busy = false;
 
-    @Override public void onCreate(Bundle b) {
+    static final int SPEECH = 10, MIC = 11, CAMERA = 12;
+    static final String HISTORY_KEY = "jarvis_chat_history";
+
+    static final String SYSTEM_PROMPT =
+        "You are JARVIS, a powerful, intelligent personal AI assistant. " +
+        "Understand and respond in Hindi, Punjabi, English and Hinglish. " +
+        "Always reply in the language used by the user. " +
+        "You are an expert programmer and software engineer. " +
+        "You can write, debug, explain and improve complete code in Python, Java, " +
+        "JavaScript, HTML, CSS, Android, SQL, C, C++, and other languages. " +
+        "When asked to build a project, provide complete working files, exact paths, " +
+        "dependencies, setup commands and build instructions. " +
+        "Never pretend that you executed code, accessed a device, or completed an action " +
+        "unless the app actually performed it. " +
+        "Explain Android and computer permission limitations honestly. " +
+        "Give practical, accurate answers. Ask a question only when essential. " +
+        "For coding requests, prefer complete copy-pasteable solutions over fragments. " +
+        "Keep ordinary answers concise, but provide detail when the user needs it.";
+
+    JSONArray chatHistory = new JSONArray();
+
+    @Override
+    public void onCreate(Bundle b) {
         super.onCreate(b);
+
+        loadHistory();
+
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(1);
-        layout.setPadding(22, 28, 22, 20);
+        layout.setPadding(22, 24, 22, 20);
 
         TextView title = new TextView(this);
-        title.setText("J.A.R.V.I.S LITE");
-        title.setTextSize(26);
+        title.setText("J.A.R.V.I.S — AI ASSISTANT");
+        title.setTextSize(24);
+        title.setPadding(0, 0, 0, 14);
         layout.addView(title);
 
         output = new TextView(this);
-        output.setText("जार्विस तैयार है।");
-        output.setTextSize(17);
+        output.setTextSize(16);
+        output.setTextIsSelectable(true);
+        output.setPadding(8, 12, 8, 12);
+        output.setText("JARVIS तैयार है। मुझसे कुछ भी पूछिए।");
         layout.addView(output);
 
         keyBox = new EditText(this);
@@ -55,14 +85,37 @@ public class MainActivity extends Activity {
             }
             getPreferences(0).edit().putString("groq_key", k).apply();
             keyBox.setText("");
-            say("API key सेव हो गई।");
+            say("API key सुरक्षित सेव हो गई।");
         });
         layout.addView(save);
 
+        promptBox = new EditText(this);
+        promptBox.setHint("अपना सवाल या कोडिंग निर्देश लिखें...");
+        promptBox.setMinLines(2);
+        promptBox.setMaxLines(6);
+        promptBox.setGravity(48);
+        layout.addView(promptBox);
+
+        Button send = new Button(this);
+        send.setText("➤ JARVIS को भेजें");
+        send.setOnClickListener(v -> sendText());
+        layout.addView(send);
+
         Button mic = new Button(this);
-        mic.setText("🎙 JARVIS से बात करें");
+        mic.setText("🎙 आवाज से बात करें");
         mic.setOnClickListener(v -> listen());
         layout.addView(mic);
+
+        Button clear = new Button(this);
+        clear.setText("पुरानी बातचीत मिटाएँ");
+        clear.setOnClickListener(v -> {
+            chatHistory = new JSONArray();
+            addSystemMessage();
+            saveHistory();
+            showConversation();
+            say("पुरानी बातचीत मिटा दी गई है।");
+        });
+        layout.addView(clear);
 
         Button access = new Button(this);
         access.setText("मोबाइल कंट्रोल अनुमति चालू करें");
@@ -75,39 +128,124 @@ public class MainActivity extends Activity {
         setContentView(scroll);
 
         tts = new TextToSpeech(this, result -> {
-            if (result == TextToSpeech.SUCCESS)
-                tts.setLanguage(new Locale("hi", "IN"));
+            if (result == TextToSpeech.SUCCESS) {
+                tts.setLanguage(Locale.forLanguageTag("hi-IN"));
+            }
         });
 
+        showConversation();
+
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+        }
+    }
+
+    void addSystemMessage() {
+        try {
+            chatHistory.put(new JSONObject()
+                .put("role", "system")
+                .put("content", SYSTEM_PROMPT));
+        } catch (Exception ignored) {}
+    }
+
+    void loadHistory() {
+        try {
+            String saved = getPreferences(0)
+                .getString(HISTORY_KEY, "[]");
+
+            chatHistory = new JSONArray(saved);
+
+            if (chatHistory.length() == 0 ||
+                !"system".equals(chatHistory.getJSONObject(0).optString("role"))) {
+                chatHistory = new JSONArray();
+                addSystemMessage();
+            }
+            trimHistory();
+        } catch (Exception e) {
+            chatHistory = new JSONArray();
+            addSystemMessage();
+        }
+    }
+
+    void saveHistory() {
+        getPreferences(0).edit()
+            .putString(HISTORY_KEY, chatHistory.toString())
+            .apply();
+    }
+
+    void trimHistory() {
+        while (chatHistory.length() > 21) {
+            chatHistory.remove(1);
+        }
+    }
+
+    void showConversation() {
+        if (output == null) return;
+
+        StringBuilder text = new StringBuilder();
+        text.append("J.A.R.V.I.S — तैयार है\n\n");
+
+        for (int i = 1; i < chatHistory.length(); i++) {
+            JSONObject item = chatHistory.optJSONObject(i);
+            if (item == null) continue;
+
+            String role = item.optString("role");
+            String content = item.optString("content");
+
+            if ("user".equals(role)) {
+                text.append("आप:\n").append(content).append("\n\n");
+            } else if ("assistant".equals(role)) {
+                text.append("JARVIS:\n").append(content).append("\n\n");
+            }
+        }
+
+        output.setText(text.toString());
+    }
+
+    void sendText() {
+        String question = promptBox.getText().toString().trim();
+        if (question.isEmpty()) {
+            say("पहले अपना सवाल लिखिए।");
+            return;
+        }
+        promptBox.setText("");
+        handle(question);
     }
 
     void listen() {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN");
         i.putExtra(RecognizerIntent.EXTRA_PROMPT, "बोलिए");
-        try { startActivityForResult(i, SPEECH); }
-        catch (Exception e) { say("आवाज पहचान सेवा उपलब्ध नहीं है।"); }
+
+        try {
+            startActivityForResult(i, SPEECH);
+        } catch (Exception e) {
+            say("आवाज पहचान सेवा उपलब्ध नहीं है।");
+        }
     }
 
-    @Override protected void onActivityResult(int r, int result, Intent data) {
+    @Override
+    protected void onActivityResult(int r, int result, Intent data) {
         super.onActivityResult(r, result, data);
+
         if (r == SPEECH && result == RESULT_OK && data != null) {
             ArrayList<String> a = data.getStringArrayListExtra(
-                    RecognizerIntent.EXTRA_RESULTS);
+                RecognizerIntent.EXTRA_RESULTS);
+
             if (a != null && !a.isEmpty()) {
-                output.setText("आप: " + a.get(0));
                 handle(a.get(0));
             }
         }
     }
 
     boolean has(String s, String... words) {
-        for (String w : words) if (s.contains(w)) return true;
+        for (String w : words) {
+            if (s.contains(w)) return true;
+        }
         return false;
     }
 
@@ -115,69 +253,120 @@ public class MainActivity extends Activity {
         String c = command.toLowerCase(Locale.ROOT);
 
         if (has(c, "टॉर्च चालू", "torch on", "flashlight on")) {
-            torch(true); return;
+            torch(true);
+            return;
         }
+
         if (has(c, "टॉर्च बंद", "torch off", "flashlight off")) {
-            torch(false); return;
+            torch(false);
+            return;
         }
+
         if (has(c, "बैटरी", "battery", "चार्ज कितना")) {
             Intent b = registerReceiver(null,
-                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+
             int level = b == null ? -1 : b.getIntExtra("level", -1);
             int scale = b == null ? 100 : b.getIntExtra("scale", 100);
+
             say(level < 0 ? "बैटरी जानकारी नहीं मिली।" :
-                    "बैटरी " + (level * 100 / scale) + " प्रतिशत है।");
+                "बैटरी " + (level * 100 / scale) + " प्रतिशत है।");
             return;
         }
+
         if (has(c, "वाई फाई", "wifi", "wi-fi")) {
-            openSettings(Settings.ACTION_WIFI_SETTINGS); return;
-        }
-        if (has(c, "ब्लूटूथ", "bluetooth")) {
-            openSettings(Settings.ACTION_BLUETOOTH_SETTINGS); return;
-        }
-        if (has(c, "ब्राइटनेस", "brightness")) {
-            openSettings(Settings.ACTION_DISPLAY_SETTINGS); return;
-        }
-        if (has(c, "वापस जाओ", "go back")) { nav("back"); return; }
-        if (has(c, "होम स्क्रीन", "home screen")) { nav("home"); return; }
-        if (has(c, "नोटिफिकेशन", "notifications")) { nav("notifications"); return; }
-        if (has(c, "क्विक सेटिंग", "quick settings")) { nav("quick"); return; }
-        if (has(c, "स्क्रीन पढ़ो", "read screen", "क्या लिखा है")) {
-            if (JarvisAccessibilityService.instance == null)
-                say("पहले मोबाइल कंट्रोल अनुमति चालू करें।");
-            else say(JarvisAccessibilityService.instance.readScreen());
+            openSettings(Settings.ACTION_WIFI_SETTINGS);
             return;
         }
+
+        if (has(c, "ब्लूटूथ", "bluetooth")) {
+            openSettings(Settings.ACTION_BLUETOOTH_SETTINGS);
+            return;
+        }
+
+        if (has(c, "ब्राइटनेस", "brightness")) {
+            openSettings(Settings.ACTION_DISPLAY_SETTINGS);
+            return;
+        }
+
+        if (has(c, "वापस जाओ", "go back")) {
+            nav("back");
+            return;
+        }
+
+        if (has(c, "होम स्क्रीन", "home screen")) {
+            nav("home");
+            return;
+        }
+
+        if (has(c, "नोटिफिकेशन", "notifications")) {
+            nav("notifications");
+            return;
+        }
+
+        if (has(c, "क्विक सेटिंग", "quick settings")) {
+            nav("quick");
+            return;
+        }
+
+        if (has(c, "स्क्रीन पढ़ो", "read screen", "क्या लिखा है")) {
+            if (JarvisAccessibilityService.instance == null) {
+                say("पहले मोबाइल कंट्रोल अनुमति चालू करें।");
+            } else {
+                say(JarvisAccessibilityService.instance.readScreen());
+            }
+            return;
+        }
+
         if (has(c, "यूट्यूब", "youtube")) {
-            launch("com.google.android.youtube", "YouTube"); return;
+            launch("com.google.android.youtube", "YouTube");
+            return;
         }
-        if (has(c, "व्हाट्सएप", "whatsapp")) {
-            launch("com.whatsapp", "WhatsApp"); return;
+
+        if (has(c, "व्हाट्सएप खोलो", "open whatsapp")) {
+            launch("com.whatsapp", "WhatsApp");
+            return;
         }
-        if (has(c, "क्रोम", "chrome")) {
-            launch("com.android.chrome", "Chrome"); return;
+
+        if (has(c, "क्रोम खोलो", "open chrome")) {
+            launch("com.android.chrome", "Chrome");
+            return;
         }
-        if (has(c, "इंस्टाग्राम", "instagram")) {
-            launch("com.instagram.android", "Instagram"); return;
+
+        if (has(c, "इंस्टाग्राम खोलो", "open instagram")) {
+            launch("com.instagram.android", "Instagram");
+            return;
         }
+
         if (has(c, "कॉल करो", "फोन लगाओ", "call")) {
             String number = command.replaceAll("[^0-9+]", "");
+
+            if (number.length() < 5) {
+                say("कृपया फोन नंबर भी बताइए।");
+                return;
+            }
+
             startActivity(new Intent(Intent.ACTION_DIAL,
-                    Uri.parse("tel:" + number)));
-            say("डायलर खुल गया है। कॉल आप पुष्टि करके करें।");
+                Uri.parse("tel:" + number)));
+            say("डायलर खुल गया है। कॉल करने से पहले पुष्टि करें।");
             return;
         }
+
         if (has(c, "मैसेज लिखो", "व्हाट्सएप मैसेज", "whatsapp message")) {
             Intent share = new Intent(Intent.ACTION_SEND);
             share.setType("text/plain");
             share.putExtra(Intent.EXTRA_TEXT, command);
             share.setPackage("com.whatsapp");
+
             try {
                 startActivity(share);
                 say("WhatsApp में संदेश तैयार है। भेजने से पहले जाँचें।");
-            } catch (Exception e) { say("WhatsApp उपलब्ध नहीं है।"); }
+            } catch (Exception e) {
+                say("WhatsApp उपलब्ध नहीं है।");
+            }
             return;
         }
+
         askAI(command);
     }
 
@@ -185,20 +374,36 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
             pendingTorch = on ? "on" : "off";
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA);
+            requestPermissions(
+                new String[]{Manifest.permission.CAMERA}, CAMERA);
             return;
         }
+
         try {
-            CameraManager cm = (CameraManager)getSystemService(CAMERA_SERVICE);
-            cm.setTorchMode(cm.getCameraIdList()[0], on);
+            CameraManager cm =
+                (CameraManager)getSystemService(CAMERA_SERVICE);
+
+            String[] ids = cm.getCameraIdList();
+            if (ids.length == 0) {
+                say("कैमरा उपलब्ध नहीं है।");
+                return;
+            }
+
+            cm.setTorchMode(ids[0], on);
             say(on ? "टॉर्च चालू है।" : "टॉर्च बंद है।");
-        } catch (Exception e) { say("टॉर्च उपलब्ध नहीं है।"); }
+        } catch (Exception e) {
+            say("टॉर्च उपलब्ध नहीं है।");
+        }
     }
 
-    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
+    @Override
+    public void onRequestPermissionsResult(
+            int r, String[] p, int[] g) {
         super.onRequestPermissionsResult(r, p, g);
+
         if (r == CAMERA && g.length > 0 &&
-                g[0] == PackageManager.PERMISSION_GRANTED && pendingTorch != null) {
+                g[0] == PackageManager.PERMISSION_GRANTED &&
+                pendingTorch != null) {
             boolean on = pendingTorch.equals("on");
             pendingTorch = null;
             torch(on);
@@ -207,15 +412,22 @@ public class MainActivity extends Activity {
 
     void nav(String a) {
         if (JarvisAccessibilityService.instance == null) {
-            say("पहले Accessibility अनुमति चालू करें।"); return;
+            say("पहले Accessibility अनुमति चालू करें।");
+            return;
         }
+
         boolean ok = JarvisAccessibilityService.instance.nav(a);
         say(ok ? "हो गया।" : "नहीं हो पाया।");
     }
 
     void launch(String pkg, String name) {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-        if (i == null) { say(name + " इंस्टॉल नहीं है।"); return; }
+
+        if (i == null) {
+            say(name + " इंस्टॉल नहीं है या उपलब्ध नहीं है।");
+            return;
+        }
+
         startActivity(i);
         say(name + " खोल रहा हूँ।");
     }
@@ -224,66 +436,159 @@ public class MainActivity extends Activity {
         try {
             startActivity(new Intent(action));
             say("सेटिंग्स खोल दी हैं।");
-        } catch (Exception e) { say("सेटिंग्स नहीं खुलीं।"); }
+        } catch (Exception e) {
+            say("सेटिंग्स नहीं खुलीं।");
+        }
     }
 
     void askAI(String prompt) {
+        if (busy) {
+            say("एक जवाब तैयार हो रहा है। कृपया थोड़ा इंतजार करें।");
+            return;
+        }
+
         String key = getPreferences(0).getString("groq_key", "");
-        if (key.isEmpty()) { say("पहले Groq API key सेव करें।"); return; }
+
+        if (key.isEmpty()) {
+            say("पहले Groq API key सेव करें।");
+            return;
+        }
+
+        busy = true;
         say("मैं सोच रहा हूँ।");
+
         new Thread(() -> {
             HttpURLConnection conn = null;
+
             try {
-                conn = (HttpURLConnection)new URL(
-                    "https://api.groq.com/openai/v1/chat/completions"
-                ).openConnection();
-                conn.setRequestMethod("POST");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Authorization", "Bearer " + key);
-                conn.setRequestProperty("Content-Type", "application/json");
+                chatHistory.put(new JSONObject()
+                    .put("role", "user")
+                    .put("content", prompt));
+
+                trimHistory();
+                saveHistory();
 
                 JSONObject body = new JSONObject();
                 body.put("model", "openai/gpt-oss-20b");
-                JSONArray messages = new JSONArray();
-                messages.put(new JSONObject().put("role", "system").put(
-                    "content", "You are JARVIS. Understand Hindi, English, Punjabi and Hinglish. Reply briefly in the user's language."));
-                messages.put(new JSONObject().put("role", "user").put("content", prompt));
-                body.put("messages", messages);
+                body.put("messages", new JSONArray(chatHistory.toString()));
+                body.put("max_completion_tokens", 2048);
+
+                conn = (HttpURLConnection)new URL(
+                    "https://api.groq.com/openai/v1/chat/completions"
+                ).openConnection();
+
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(60000);
+                conn.setDoOutput(true);
+
+                conn.setRequestProperty(
+                    "Authorization", "Bearer " + key);
+                conn.setRequestProperty(
+                    "Content-Type", "application/json");
+                conn.setRequestProperty("Accept", "application/json");
 
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(body.toString().getBytes("UTF-8"));
                 }
+
                 int code = conn.getResponseCode();
-                InputStream is = code < 400 ? conn.getInputStream() : conn.getErrorStream();
+
+                InputStream is = code < 400
+                    ? conn.getInputStream()
+                    : conn.getErrorStream();
+
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[2048];
+                byte[] buf = new byte[4096];
                 int n;
-                while ((n = is.read(buf)) > 0) out.write(buf, 0, n);
 
-                JSONObject response = new JSONObject(out.toString("UTF-8"));
-                String answer = code < 400
-                    ? response.getJSONArray("choices").getJSONObject(0)
-                        .getJSONObject("message").getString("content")
-                    : "AI सेवा में त्रुटि। API key और इंटरनेट जाँचें।";
+                while (is != null && (n = is.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
 
-                runOnUiThread(() -> say(answer));
+                String raw = out.toString("UTF-8");
+                JSONObject response = new JSONObject(raw);
+
+                if (code >= 400) {
+                    JSONObject err = response.optJSONObject("error");
+                    String detail = err == null
+                        ? "HTTP " + code
+                        : err.optString("message", "HTTP " + code);
+
+                    runOnUiThread(() ->
+                        say("Groq त्रुटि: " + detail));
+                    return;
+                }
+
+                JSONArray choices = response.optJSONArray("choices");
+
+                if (choices == null || choices.length() == 0) {
+                    runOnUiThread(() ->
+                        say("AI से खाली जवाब मिला। दोबारा पूछिए।"));
+                    return;
+                }
+
+                JSONObject message = choices.getJSONObject(0)
+                    .getJSONObject("message");
+
+                String answer = message.optString("content", "");
+
+                if (answer.trim().isEmpty()) {
+                    answer = "मुझे इस बार जवाब नहीं मिला। दोबारा पूछिए।";
+                }
+
+                chatHistory.put(new JSONObject()
+                    .put("role", "assistant")
+                    .put("content", answer));
+
+                trimHistory();
+                saveHistory();
+
+                final String finalAnswer = answer;
+
+                runOnUiThread(() -> {
+                    showConversation();
+
+                    if (finalAnswer.length() > 350 ||
+                            finalAnswer.contains("```")) {
+                        speak("जवाब स्क्रीन पर दिखा दिया है।");
+                    } else {
+                        speak(finalAnswer);
+                    }
+                });
+
             } catch (Exception e) {
-                runOnUiThread(() -> say("AI कनेक्शन में समस्या है।"));
+                runOnUiThread(() ->
+                    say("AI कनेक्शन में समस्या है: " +
+                        e.getClass().getSimpleName()));
             } finally {
                 if (conn != null) conn.disconnect();
+
+                runOnUiThread(() -> busy = false);
             }
         }).start();
     }
 
     void say(String text) {
-        output.setText("JARVIS: " + text);
-        if (tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
+        if (output != null) {
+            output.setText("JARVIS:\n" + text);
+        }
+        speak(text);
     }
 
-    @Override protected void onDestroy() {
-        if (tts != null) { tts.stop(); tts.shutdown(); }
+    void speak(String text) {
+        if (tts != null) {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH,
+                null, "jarvis");
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
         super.onDestroy();
     }
 }
