@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">JARVIS Lite</string>
+    <string name="accessibility_description">JARVIS screen reading and navigation service</string>
+</resources>
