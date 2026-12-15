@@ -1,5 +1,5 @@
 package com.suyog.jarvislite
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-class JarvisActivity : Activity() {
+class JarvisActivity : ComponentActivity() {
  private lateinit var log: TextView
  private lateinit var prompt: EditText
  private lateinit var send: Button
@@ -47,8 +47,8 @@ class JarvisActivity : Activity() {
   download.isEnabled=false; log.text="मुफ्त मॉडल डाउनलोड हो रहा है। इंटरनेट चालू रखें..."
   lifecycleScope.launch { try {
    val file=edge.models.prefetch(ModelSpec.huggingFace(repoId=repo,filename=filename)) { p ->
-    val total=p.totalBytes; val pct=if(total>0) (p.downloadedBytes*100/total).toInt() else 0
-    runOnUiThread { log.text="मॉडल डाउनलोड: $pct%\n${p.downloadedBytes/1048576} MB / ${if(total>0) total/1048576 else "?"} MB" }
+    val total=p.totalBytes ?: 0L; val downloaded=p.downloadedBytes ?: 0L; val pct=if(total>0) (downloaded*100/total).toInt() else 0
+    runOnUiThread { log.text="मॉडल डाउनलोड: $pct%\n${downloaded/1048576} MB / ${if(total>0) total/1048576 else "?"} MB" }
    }
    prefs.edit().putBoolean("model_ready",true).putString("model_path",file.absolutePath).apply()
    log.text="Local AI मॉडल तैयार है: ${file.name}\nअब इंटरनेट बंद करके भी बातचीत कर सकते हैं।"; download.text="Local AI मॉडल तैयार है"
