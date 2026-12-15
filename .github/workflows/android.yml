@@ -42,7 +42,7 @@ jobs:
 
       - name: Verify local-only JARVIS configuration
         run: |
-          ! grep -RniE 'api\\.groq\\.com|groq_key|Groq API key' app/src/main/java
+          ! grep -RniE 'api\.groq\.com|groq_key|Groq API key' app/src/main/java
           grep -q '127.0.0.1:8765/v1/chat/completions' app/src/main/java/com/suyog/jarvislite/MainActivity.java
           grep -q 'usesCleartextTraffic="true"' app/src/main/AndroidManifest.xml
 
