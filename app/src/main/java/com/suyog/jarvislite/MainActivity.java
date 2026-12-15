@@ -20,7 +20,7 @@ import org.json.*;
 public class MainActivity extends Activity {
 
     TextView output;
-    EditText keyBox, promptBox;
+    EditText promptBox;
     TextToSpeech tts;
     String pendingTorch = null;
     boolean busy = false;
@@ -69,25 +69,6 @@ public class MainActivity extends Activity {
         output.setText("JARVIS तैयार है। मुझसे कुछ भी पूछिए।");
         layout.addView(output);
 
-        keyBox = new EditText(this);
-        keyBox.setSingleLine(true);
-        keyBox.setHint("Groq API key डालें");
-        keyBox.setInputType(129);
-        layout.addView(keyBox);
-
-        Button save = new Button(this);
-        save.setText("API KEY सेव करें");
-        save.setOnClickListener(v -> {
-            String k = keyBox.getText().toString().trim();
-            if (!k.startsWith("gsk_")) {
-                say("सही Groq API key डालें।");
-                return;
-            }
-            getPreferences(0).edit().putString("groq_key", k).apply();
-            keyBox.setText("");
-            say("API key सुरक्षित सेव हो गई।");
-        });
-        layout.addView(save);
 
         promptBox = new EditText(this);
         promptBox.setHint("अपना सवाल या कोडिंग निर्देश लिखें...");
@@ -108,19 +89,20 @@ public class MainActivity extends Activity {
 
         Button clear = new Button(this);
         clear.setText("पुरानी बातचीत मिटाएँ");
-        clear.setOnClickListener(v -> {
+        clear.setOnClickListener(v -> confirmAndRun("पुरानी बातचीत मिटाना", () -> {
             chatHistory = new JSONArray();
             addSystemMessage();
             saveHistory();
             showConversation();
             say("पुरानी बातचीत मिटा दी गई है।");
-        });
+        }));
         layout.addView(clear);
 
         Button access = new Button(this);
         access.setText("मोबाइल कंट्रोल अनुमति चालू करें");
-        access.setOnClickListener(v ->
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        access.setOnClickListener(v -> confirmAndRun(
+            "मोबाइल कंट्रोल की Accessibility सेटिंग खोलना",
+            () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         layout.addView(access);
 
         ScrollView scroll = new ScrollView(this);
@@ -253,12 +235,12 @@ public class MainActivity extends Activity {
         String c = command.toLowerCase(Locale.ROOT);
 
         if (has(c, "टॉर्च चालू", "torch on", "flashlight on")) {
-            torch(true);
+            confirmAndRun("टॉर्च चालू करना", () -> torch(true));
             return;
         }
 
         if (has(c, "टॉर्च बंद", "torch off", "flashlight off")) {
-            torch(false);
+            confirmAndRun("टॉर्च बंद करना", () -> torch(false));
             return;
         }
 
@@ -313,7 +295,7 @@ public class MainActivity extends Activity {
             if (JarvisAccessibilityService.instance == null) {
                 say("पहले मोबाइल कंट्रोल अनुमति चालू करें।");
             } else {
-                say(JarvisAccessibilityService.instance.readScreen());
+                confirmAndRun("स्क्रीन पर लिखा टेक्स्ट पढ़ना", () -> say(JarvisAccessibilityService.instance.readScreen()));
             }
             return;
         }
@@ -346,8 +328,8 @@ public class MainActivity extends Activity {
                 return;
             }
 
-            startActivity(new Intent(Intent.ACTION_DIAL,
-                Uri.parse("tel:" + number)));
+            confirmAndRun("इस नंबर का डायलर खोलना: " + number, () ->
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number))));
             say("डायलर खुल गया है। कॉल करने से पहले पुष्टि करें।");
             return;
         }
@@ -359,7 +341,7 @@ public class MainActivity extends Activity {
             share.setPackage("com.whatsapp");
 
             try {
-                startActivity(share);
+                confirmAndRun("WhatsApp में संदेश खोलना: " + command, () -> startActivity(share));
                 say("WhatsApp में संदेश तैयार है। भेजने से पहले जाँचें।");
             } catch (Exception e) {
                 say("WhatsApp उपलब्ध नहीं है।");
@@ -415,30 +397,33 @@ public class MainActivity extends Activity {
             say("पहले Accessibility अनुमति चालू करें।");
             return;
         }
-
-        boolean ok = JarvisAccessibilityService.instance.nav(a);
-        say(ok ? "हो गया।" : "नहीं हो पाया।");
+        confirmAndRun("फोन नेविगेशन कार्रवाई: " + a, () -> {
+            boolean ok = JarvisAccessibilityService.instance.nav(a);
+            say(ok ? "हो गया।" : "नहीं हो पाया।");
+        });
     }
 
     void launch(String pkg, String name) {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-
         if (i == null) {
             say(name + " इंस्टॉल नहीं है या उपलब्ध नहीं है।");
             return;
         }
-
-        startActivity(i);
-        say(name + " खोल रहा हूँ।");
+        confirmAndRun(name + " ऐप खोलना", () -> {
+            startActivity(i);
+            say(name + " खोल रहा हूँ.");
+        });
     }
 
     void openSettings(String action) {
-        try {
-            startActivity(new Intent(action));
-            say("सेटिंग्स खोल दी हैं।");
-        } catch (Exception e) {
-            say("सेटिंग्स नहीं खुलीं।");
-        }
+        confirmAndRun("फोन की सेटिंग खोलना", () -> {
+            try {
+                startActivity(new Intent(action));
+                say("सेटिंग्स खोल दी हैं।");
+            } catch (Exception e) {
+                say("सेटिंग्स नहीं खुलीं।");
+            }
+        });
     }
 
     void askAI(String prompt) {
@@ -446,127 +431,77 @@ public class MainActivity extends Activity {
             say("एक जवाब तैयार हो रहा है। कृपया थोड़ा इंतजार करें।");
             return;
         }
-
-        String key = getPreferences(0).getString("groq_key", "");
-
-        if (key.isEmpty()) {
-            say("पहले Groq API key सेव करें।");
-            return;
-        }
-
         busy = true;
-        say("मैं सोच रहा हूँ।");
-
+        say("अपने लोकल JARVIS से जुड़ रहा हूँ।");
         new Thread(() -> {
             HttpURLConnection conn = null;
-
             try {
-                chatHistory.put(new JSONObject()
-                    .put("role", "user")
-                    .put("content", prompt));
-
+                chatHistory.put(new JSONObject().put("role", "user").put("content", prompt));
                 trimHistory();
                 saveHistory();
-
                 JSONObject body = new JSONObject();
-                body.put("model", "openai/gpt-oss-20b");
+                body.put("model", "local");
                 body.put("messages", new JSONArray(chatHistory.toString()));
-                body.put("max_completion_tokens", 2048);
-
-                conn = (HttpURLConnection)new URL(
-                    "https://api.groq.com/openai/v1/chat/completions"
-                ).openConnection();
-
+                body.put("max_tokens", 512);
+                body.put("chat_template_kwargs", new JSONObject().put("enable_thinking", false));
+                conn = (HttpURLConnection)new URL("http://127.0.0.1:8765/v1/chat/completions").openConnection();
                 conn.setRequestMethod("POST");
-                conn.setConnectTimeout(20000);
-                conn.setReadTimeout(60000);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(180000);
                 conn.setDoOutput(true);
-
-                conn.setRequestProperty(
-                    "Authorization", "Bearer " + key);
-                conn.setRequestProperty(
-                    "Content-Type", "application/json");
+                conn.setRequestProperty("Content-Type", "application/json");
                 conn.setRequestProperty("Accept", "application/json");
-
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(body.toString().getBytes("UTF-8"));
                 }
-
                 int code = conn.getResponseCode();
-
-                InputStream is = code < 400
-                    ? conn.getInputStream()
-                    : conn.getErrorStream();
-
+                InputStream is = code < 400 ? conn.getInputStream() : conn.getErrorStream();
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buf = new byte[4096];
                 int n;
-
-                while (is != null && (n = is.read(buf)) > 0) {
-                    out.write(buf, 0, n);
-                }
-
+                while (is != null && (n = is.read(buf)) > 0) out.write(buf, 0, n);
                 String raw = out.toString("UTF-8");
-                JSONObject response = new JSONObject(raw);
-
                 if (code >= 400) {
-                    JSONObject err = response.optJSONObject("error");
-                    String detail = err == null
-                        ? "HTTP " + code
-                        : err.optString("message", "HTTP " + code);
-
-                    runOnUiThread(() ->
-                        say("Groq त्रुटि: " + detail));
+                    final String detail = "लोकल JARVIS त्रुटि HTTP " + code + ": " + raw;
+                    runOnUiThread(() -> say(detail));
                     return;
                 }
-
+                JSONObject response = new JSONObject(raw);
                 JSONArray choices = response.optJSONArray("choices");
-
                 if (choices == null || choices.length() == 0) {
-                    runOnUiThread(() ->
-                        say("AI से खाली जवाब मिला। दोबारा पूछिए।"));
+                    runOnUiThread(() -> say("लोकल AI से खाली जवाब मिला।"));
                     return;
                 }
-
-                JSONObject message = choices.getJSONObject(0)
-                    .getJSONObject("message");
-
-                String answer = message.optString("content", "");
-
-                if (answer.trim().isEmpty()) {
-                    answer = "मुझे इस बार जवाब नहीं मिला। दोबारा पूछिए।";
-                }
-
-                chatHistory.put(new JSONObject()
-                    .put("role", "assistant")
-                    .put("content", answer));
-
+                JSONObject message = choices.getJSONObject(0).getJSONObject("message");
+                String answer = message.optString("content", "").trim();
+                if (answer.isEmpty()) answer = message.optString("reasoning_content", "").trim();
+                if (answer.isEmpty()) answer = "जवाब नहीं मिला। दोबारा पूछिए।";
+                chatHistory.put(new JSONObject().put("role", "assistant").put("content", answer));
                 trimHistory();
                 saveHistory();
-
                 final String finalAnswer = answer;
-
                 runOnUiThread(() -> {
                     showConversation();
-
-                    if (finalAnswer.length() > 350 ||
-                            finalAnswer.contains("```")) {
-                        speak("जवाब स्क्रीन पर दिखा दिया है।");
-                    } else {
-                        speak(finalAnswer);
-                    }
+                    if (finalAnswer.length() > 350 || finalAnswer.contains(String.valueOf((char)96))) speak("जवाब स्क्रीन पर दिखा दिया है।");
+                    else speak(finalAnswer);
                 });
-
             } catch (Exception e) {
-                runOnUiThread(() ->
-                    say("AI कनेक्शन में समस्या है: " +
-                        e.getClass().getSimpleName()));
+                runOnUiThread(() -> say("लोकल JARVIS कनेक्शन में समस्या: " + e.getClass().getSimpleName() + ". जाँचें कि Termux में Bridge चालू है।"));
             } finally {
                 if (conn != null) conn.disconnect();
-
                 runOnUiThread(() -> busy = false);
             }
         }).start();
+    }
+
+    void confirmAndRun(String action, Runnable operation) {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("JARVIS अनुमति")
+            .setMessage("क्या आप इस कार्रवाई की अनुमति देते हैं?\n\n" + action)
+            .setPositiveButton("अनुमति दें", (dialog, which) -> operation.run())
+            .setNegativeButton("रद्द करें", (dialog, which) -> say("कार्रवाई रद्द कर दी गई।"))
+            .setCancelable(false)
+            .show();
     }
 
     void say(String text) {
