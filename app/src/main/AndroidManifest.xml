@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <application
+        android:usesCleartextTraffic="true"
         android:allowBackup="false"
         android:label="JARVIS Lite"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
