@@ -328,9 +328,10 @@ public class MainActivity extends Activity {
                 return;
             }
 
-            confirmAndRun("इस नंबर का डायलर खोलना: " + number, () ->
-                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number))));
-            say("डायलर खुल गया है। कॉल करने से पहले पुष्टि करें।");
+            confirmAndRun("इस नंबर का डायलर खोलना: " + number, () -> {
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number)));
+                say("डायलर खुल गया है। कॉल करने से पहले पुष्टि करें।");
+            });
             return;
         }
 
@@ -341,8 +342,10 @@ public class MainActivity extends Activity {
             share.setPackage("com.whatsapp");
 
             try {
-                confirmAndRun("WhatsApp में संदेश खोलना: " + command, () -> startActivity(share));
-                say("WhatsApp में संदेश तैयार है। भेजने से पहले जाँचें।");
+                confirmAndRun("WhatsApp में संदेश खोलना: " + command, () -> {
+                    startActivity(share);
+                    say("WhatsApp में संदेश तैयार है। भेजने से पहले जाँचें।");
+                });
             } catch (Exception e) {
                 say("WhatsApp उपलब्ध नहीं है।");
             }
@@ -474,7 +477,6 @@ public class MainActivity extends Activity {
                 }
                 JSONObject message = choices.getJSONObject(0).getJSONObject("message");
                 String answer = message.optString("content", "").trim();
-                if (answer.isEmpty()) answer = message.optString("reasoning_content", "").trim();
                 if (answer.isEmpty()) answer = "जवाब नहीं मिला। दोबारा पूछिए।";
                 chatHistory.put(new JSONObject().put("role", "assistant").put("content", answer));
                 trimHistory();
