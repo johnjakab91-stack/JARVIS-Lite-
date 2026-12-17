@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
         layout.setPadding(22, 24, 22, 20);
 
         TextView title = new TextView(this);
-        title.setText("J.A.R.V.I.S — AI ASSISTANT");
+        title.setText("J.A.R.V.I.S MASTER — ANDROID + TERMUX");
         title.setTextSize(24);
         title.setPadding(0, 0, 0, 14);
         layout.addView(title);
@@ -68,7 +68,6 @@ public class MainActivity extends Activity {
         output.setPadding(8, 12, 8, 12);
         output.setText("JARVIS तैयार है। मुझसे कुछ भी पूछिए।");
         layout.addView(output);
-
 
         promptBox = new EditText(this);
         promptBox.setHint("अपना सवाल या कोडिंग निर्देश लिखें...");
@@ -89,19 +88,20 @@ public class MainActivity extends Activity {
 
         Button clear = new Button(this);
         clear.setText("पुरानी बातचीत मिटाएँ");
-        clear.setOnClickListener(v -> confirmAndRun("पुरानी बातचीत मिटाना", () -> {
-            chatHistory = new JSONArray();
-            addSystemMessage();
-            saveHistory();
-            showConversation();
-            say("पुरानी बातचीत मिटा दी गई है।");
-        }));
+        clear.setOnClickListener(v -> confirmAction(
+            "पुरानी बातचीत मिटाने की अनुमति दें?", () -> {
+                chatHistory = new JSONArray();
+                addSystemMessage();
+                saveHistory();
+                showConversation();
+                say("पुरानी बातचीत मिटा दी गई है।");
+            }));
         layout.addView(clear);
 
         Button access = new Button(this);
         access.setText("मोबाइल कंट्रोल अनुमति चालू करें");
-        access.setOnClickListener(v -> confirmAndRun(
-            "मोबाइल कंट्रोल की Accessibility सेटिंग खोलना",
+        access.setOnClickListener(v -> confirmAction(
+            "Android Accessibility Settings खोलने की अनुमति दें? वहाँ दी जाने वाली अनुमति बहुत शक्तिशाली होती है।",
             () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         layout.addView(access);
 
@@ -197,6 +197,13 @@ public class MainActivity extends Activity {
     }
 
     void listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+            say("आवाज की अनुमति दें, फिर दोबारा माइक्रोफोन दबाएँ।");
+            return;
+        }
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
             RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
@@ -224,6 +231,16 @@ public class MainActivity extends Activity {
         }
     }
 
+    void confirmAction(String description, Runnable action) {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("JARVIS — आपकी अनुमति जरूरी है")
+            .setMessage(description)
+            .setPositiveButton("मंजूर करें", (dialog, which) -> action.run())
+            .setNegativeButton("रद्द करें", (dialog, which) -> say("कार्रवाई रद्द कर दी गई।"))
+            .setCancelable(false)
+            .show();
+    }
+
     boolean has(String s, String... words) {
         for (String w : words) {
             if (s.contains(w)) return true;
@@ -235,12 +252,12 @@ public class MainActivity extends Activity {
         String c = command.toLowerCase(Locale.ROOT);
 
         if (has(c, "टॉर्च चालू", "torch on", "flashlight on")) {
-            confirmAndRun("टॉर्च चालू करना", () -> torch(true));
+            confirmAction("टॉर्च चालू करने की अनुमति दें?", () -> torch(true));
             return;
         }
 
         if (has(c, "टॉर्च बंद", "torch off", "flashlight off")) {
-            confirmAndRun("टॉर्च बंद करना", () -> torch(false));
+            confirmAction("टॉर्च बंद करने की अनुमति दें?", () -> torch(false));
             return;
         }
 
@@ -257,37 +274,37 @@ public class MainActivity extends Activity {
         }
 
         if (has(c, "वाई फाई", "wifi", "wi-fi")) {
-            openSettings(Settings.ACTION_WIFI_SETTINGS);
+            confirmAction("Wi-Fi Settings खोलने की अनुमति दें?", () -> openSettings(Settings.ACTION_WIFI_SETTINGS));
             return;
         }
 
         if (has(c, "ब्लूटूथ", "bluetooth")) {
-            openSettings(Settings.ACTION_BLUETOOTH_SETTINGS);
+            confirmAction("Bluetooth Settings खोलने की अनुमति दें?", () -> openSettings(Settings.ACTION_BLUETOOTH_SETTINGS));
             return;
         }
 
         if (has(c, "ब्राइटनेस", "brightness")) {
-            openSettings(Settings.ACTION_DISPLAY_SETTINGS);
+            confirmAction("Display Settings खोलने की अनुमति दें?", () -> openSettings(Settings.ACTION_DISPLAY_SETTINGS));
             return;
         }
 
         if (has(c, "वापस जाओ", "go back")) {
-            nav("back");
+            confirmAction("Back कार्रवाई करने की अनुमति दें?", () -> nav("back"));
             return;
         }
 
         if (has(c, "होम स्क्रीन", "home screen")) {
-            nav("home");
+            confirmAction("Home स्क्रीन खोलने की अनुमति दें?", () -> nav("home"));
             return;
         }
 
         if (has(c, "नोटिफिकेशन", "notifications")) {
-            nav("notifications");
+            confirmAction("Notifications खोलने की अनुमति दें?", () -> nav("notifications"));
             return;
         }
 
         if (has(c, "क्विक सेटिंग", "quick settings")) {
-            nav("quick");
+            confirmAction("Quick Settings खोलने की अनुमति दें?", () -> nav("quick"));
             return;
         }
 
@@ -295,42 +312,49 @@ public class MainActivity extends Activity {
             if (JarvisAccessibilityService.instance == null) {
                 say("पहले मोबाइल कंट्रोल अनुमति चालू करें।");
             } else {
-                confirmAndRun("स्क्रीन पर लिखा टेक्स्ट पढ़ना", () -> say(JarvisAccessibilityService.instance.readScreen()));
+                confirmAction("क्या JARVIS को वर्तमान स्क्रीन का टेक्स्ट पढ़ने की अनुमति देते हैं? इसमें निजी जानकारी हो सकती है।", () ->
+                    say(JarvisAccessibilityService.instance.readScreen()));
             }
             return;
         }
 
         if (has(c, "यूट्यूब", "youtube")) {
-            launch("com.google.android.youtube", "YouTube");
+            confirmAction("YouTube खोलने की अनुमति दें?", () -> launch("com.google.android.youtube", "YouTube"));
             return;
         }
 
         if (has(c, "व्हाट्सएप खोलो", "open whatsapp")) {
-            launch("com.whatsapp", "WhatsApp");
+            confirmAction("WhatsApp खोलने की अनुमति दें?", () -> launch("com.whatsapp", "WhatsApp"));
             return;
         }
 
         if (has(c, "क्रोम खोलो", "open chrome")) {
-            launch("com.android.chrome", "Chrome");
+            confirmAction("Chrome खोलने की अनुमति दें?", () -> launch("com.android.chrome", "Chrome"));
             return;
         }
 
         if (has(c, "इंस्टाग्राम खोलो", "open instagram")) {
-            launch("com.instagram.android", "Instagram");
+            confirmAction("Instagram खोलने की अनुमति दें?", () -> launch("com.instagram.android", "Instagram"));
             return;
         }
 
         if (has(c, "कॉल करो", "फोन लगाओ", "call")) {
-            String number = command.replaceAll("[^0-9+]", "");
+            String normalized = command
+                .replace('०','0').replace('१','1').replace('२','2')
+                .replace('३','3').replace('४','4').replace('५','5')
+                .replace('६','6').replace('७','7').replace('८','8')
+                .replace('९','9');
+            String number = normalized.replaceAll("[^0-9+]", "");
 
             if (number.length() < 5) {
                 say("कृपया फोन नंबर भी बताइए।");
                 return;
             }
 
-            confirmAndRun("इस नंबर का डायलर खोलना: " + number, () -> {
-                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number)));
-                say("डायलर खुल गया है। कॉल करने से पहले पुष्टि करें।");
+            final String dialNumber = number;
+            confirmAction("इस नंबर का डायलर खोलने की अनुमति दें: " + dialNumber + "? कॉल अपने आप नहीं लगेगी।", () -> {
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + dialNumber)));
+                say("डायलर खुल गया है। कॉल आपको खुद करनी होगी।");
             });
             return;
         }
@@ -341,14 +365,14 @@ public class MainActivity extends Activity {
             share.putExtra(Intent.EXTRA_TEXT, command);
             share.setPackage("com.whatsapp");
 
-            try {
-                confirmAndRun("WhatsApp में संदेश खोलना: " + command, () -> {
+            confirmAction("WhatsApp में यह संदेश तैयार करने की अनुमति दें?\n\n" + command + "\n\nसंदेश अपने आप नहीं भेजा जाएगा।", () -> {
+                try {
                     startActivity(share);
                     say("WhatsApp में संदेश तैयार है। भेजने से पहले जाँचें।");
-                });
-            } catch (Exception e) {
-                say("WhatsApp उपलब्ध नहीं है।");
-            }
+                } catch (Exception e) {
+                    say("WhatsApp उपलब्ध नहीं है।");
+                }
+            });
             return;
         }
 
@@ -368,13 +392,27 @@ public class MainActivity extends Activity {
             CameraManager cm =
                 (CameraManager)getSystemService(CAMERA_SERVICE);
 
-            String[] ids = cm.getCameraIdList();
-            if (ids.length == 0) {
-                say("कैमरा उपलब्ध नहीं है।");
+            String selectedId = null;
+            for (String id : cm.getCameraIdList()) {
+                android.hardware.camera2.CameraCharacteristics characteristics =
+                    cm.getCameraCharacteristics(id);
+                Boolean hasFlash = characteristics.get(
+                    android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer facing = characteristics.get(
+                    android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(hasFlash) &&
+                        (facing == null || facing ==
+                         android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK)) {
+                    selectedId = id;
+                    break;
+                }
+            }
+            if (selectedId == null) {
+                say("इस मोबाइल में पीछे वाली फ्लैश लाइट उपलब्ध नहीं है।");
                 return;
             }
 
-            cm.setTorchMode(ids[0], on);
+            cm.setTorchMode(selectedId, on);
             say(on ? "टॉर्च चालू है।" : "टॉर्च बंद है।");
         } catch (Exception e) {
             say("टॉर्च उपलब्ध नहीं है।");
@@ -386,12 +424,19 @@ public class MainActivity extends Activity {
             int r, String[] p, int[] g) {
         super.onRequestPermissionsResult(r, p, g);
 
-        if (r == CAMERA && g.length > 0 &&
-                g[0] == PackageManager.PERMISSION_GRANTED &&
-                pendingTorch != null) {
-            boolean on = pendingTorch.equals("on");
-            pendingTorch = null;
-            torch(on);
+        if (r == CAMERA && pendingTorch != null) {
+            if (g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) {
+                boolean on = pendingTorch.equals("on");
+                pendingTorch = null;
+                torch(on);
+            } else {
+                pendingTorch = null;
+                say("टॉर्च चलाने के लिए कैमरा अनुमति जरूरी है।");
+            }
+        }
+        if (r == MIC && (g.length == 0 ||
+                g[0] != PackageManager.PERMISSION_GRANTED)) {
+            say("आवाज से बात करने के लिए माइक्रोफोन अनुमति जरूरी है।");
         }
     }
 
@@ -400,33 +445,63 @@ public class MainActivity extends Activity {
             say("पहले Accessibility अनुमति चालू करें।");
             return;
         }
-        confirmAndRun("फोन नेविगेशन कार्रवाई: " + a, () -> {
-            boolean ok = JarvisAccessibilityService.instance.nav(a);
-            say(ok ? "हो गया।" : "नहीं हो पाया।");
-        });
+
+        boolean ok = JarvisAccessibilityService.instance.nav(a);
+        say(ok ? "हो गया।" : "नहीं हो पाया।");
     }
 
     void launch(String pkg, String name) {
         Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+
         if (i == null) {
             say(name + " इंस्टॉल नहीं है या उपलब्ध नहीं है।");
             return;
         }
-        confirmAndRun(name + " ऐप खोलना", () -> {
-            startActivity(i);
-            say(name + " खोल रहा हूँ.");
-        });
+
+        startActivity(i);
+        say(name + " खोल रहा हूँ।");
     }
 
     void openSettings(String action) {
-        confirmAndRun("फोन की सेटिंग खोलना", () -> {
-            try {
-                startActivity(new Intent(action));
-                say("सेटिंग्स खोल दी हैं।");
-            } catch (Exception e) {
-                say("सेटिंग्स नहीं खुलीं।");
+        try {
+            startActivity(new Intent(action));
+            say("सेटिंग्स खोल दी हैं।");
+        } catch (Exception e) {
+            say("सेटिंग्स नहीं खुलीं।");
+        }
+    }
+
+    JSONObject requestChat(String endpoint, JSONObject body, String key) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection)new URL(endpoint).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(600000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setRequestProperty("Accept", "application/json");
+            if (key != null && !key.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + key);
             }
-        });
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body.toString().getBytes("UTF-8"));
+            }
+            int code = conn.getResponseCode();
+            InputStream is = code < 400 ? conn.getInputStream() : conn.getErrorStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            if (is != null) {
+                try (InputStream stream = is) {
+                    while ((n = stream.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+            String raw = out.toString("UTF-8");
+            if (code >= 400) throw new IOException("HTTP " + code + ": " + raw);
+            return new JSONObject(raw);
+        } finally {
+            conn.disconnect();
+        }
     }
 
     void askAI(String prompt) {
@@ -434,76 +509,51 @@ public class MainActivity extends Activity {
             say("एक जवाब तैयार हो रहा है। कृपया थोड़ा इंतजार करें।");
             return;
         }
+
         busy = true;
-        say("अपने लोकल JARVIS से जुड़ रहा हूँ।");
+        say("JARVIS से संपर्क कर रहा हूँ।");
+
         new Thread(() -> {
-            HttpURLConnection conn = null;
             try {
                 chatHistory.put(new JSONObject().put("role", "user").put("content", prompt));
                 trimHistory();
                 saveHistory();
+
                 JSONObject body = new JSONObject();
                 body.put("model", "local");
                 body.put("messages", new JSONArray(chatHistory.toString()));
-                body.put("max_tokens", 512);
-                body.put("chat_template_kwargs", new JSONObject().put("enable_thinking", false));
-                conn = (HttpURLConnection)new URL("http://127.0.0.1:8765/v1/chat/completions").openConnection();
-                conn.setRequestMethod("POST");
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(180000);
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Content-Type", "application/json");
-                conn.setRequestProperty("Accept", "application/json");
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(body.toString().getBytes("UTF-8"));
-                }
-                int code = conn.getResponseCode();
-                InputStream is = code < 400 ? conn.getInputStream() : conn.getErrorStream();
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                int n;
-                while (is != null && (n = is.read(buf)) > 0) out.write(buf, 0, n);
-                String raw = out.toString("UTF-8");
-                if (code >= 400) {
-                    final String detail = "लोकल JARVIS त्रुटि HTTP " + code + ": " + raw;
-                    runOnUiThread(() -> say(detail));
-                    return;
-                }
-                JSONObject response = new JSONObject(raw);
+                body.put("max_tokens", 2048);
+
+                // केवल अपना लोकल Termux JARVIS इस्तेमाल करें; कोई cloud/API fallback नहीं।
+                JSONObject response = requestChat(
+                    "http://127.0.0.1:8765/v1/chat/completions", body, "");
+
                 JSONArray choices = response.optJSONArray("choices");
                 if (choices == null || choices.length() == 0) {
-                    runOnUiThread(() -> say("लोकल AI से खाली जवाब मिला।"));
-                    return;
+                    throw new IOException("AI से खाली जवाब मिला।");
                 }
                 JSONObject message = choices.getJSONObject(0).getJSONObject("message");
                 String answer = message.optString("content", "").trim();
-                if (answer.isEmpty()) answer = "जवाब नहीं मिला। दोबारा पूछिए।";
+                if (answer.isEmpty()) answer = "मुझे इस बार जवाब नहीं मिला। दोबारा पूछिए।";
+
                 chatHistory.put(new JSONObject().put("role", "assistant").put("content", answer));
                 trimHistory();
                 saveHistory();
                 final String finalAnswer = answer;
                 runOnUiThread(() -> {
                     showConversation();
-                    if (finalAnswer.length() > 350 || finalAnswer.contains(String.valueOf((char)96))) speak("जवाब स्क्रीन पर दिखा दिया है।");
-                    else speak(finalAnswer);
+                    if (finalAnswer.length() > 350 || finalAnswer.contains("```")) {
+                        speak("जवाब स्क्रीन पर दिखा दिया है।");
+                    } else {
+                        speak(finalAnswer);
+                    }
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> say("लोकल JARVIS कनेक्शन में समस्या: " + e.getClass().getSimpleName() + ". जाँचें कि Termux में Bridge चालू है।"));
+                runOnUiThread(() -> say("JARVIS कनेक्शन समस्या: " + e.getMessage()));
             } finally {
-                if (conn != null) conn.disconnect();
                 runOnUiThread(() -> busy = false);
             }
         }).start();
-    }
-
-    void confirmAndRun(String action, Runnable operation) {
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("JARVIS अनुमति")
-            .setMessage("क्या आप इस कार्रवाई की अनुमति देते हैं?\n\n" + action)
-            .setPositiveButton("अनुमति दें", (dialog, which) -> operation.run())
-            .setNegativeButton("रद्द करें", (dialog, which) -> say("कार्रवाई रद्द कर दी गई।"))
-            .setCancelable(false)
-            .show();
     }
 
     void say(String text) {
